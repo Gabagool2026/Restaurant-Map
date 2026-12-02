@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Conroe Restaurant Map</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, -apple-system, sans-serif; display: flex; height: 100vh; }
+    #sidebar {
+      width: 320px;
+      background: #1a1a2e;
+      color: #eee;
+      padding: 20px;
+      overflow-y: auto;
+      flex-shrink: 0;
+    }
+    #sidebar h1 { font-size: 1.3rem; margin-bottom: 4px; }
+    #sidebar p.subtitle { font-size: 0.85rem; color: #aaa; margin-bottom: 20px; }
+    .filter-group { margin-bottom: 16px; }
+    .filter-group label { display: block; font-size: 0.85rem; margin-bottom: 6px; color: #ccc; }
+    .filter-group input[type=range] { width: 100%; }
+    .filter-group .value { font-weight: 600; color: #4fc3f7; }
+    #count { margin: 16px 0; font-size: 0.9rem; }
+    #map { flex: 1; height: 100%; }
+    .popup { min-width: 200px; }
+    .popup h3 { margin: 0 0 6px; font-size: 1.05rem; }
+    .popup .ratings { display: flex; gap: 12px; margin: 8px 0; font-size: 0.9rem; }
+    .popup .star { color: #f5c518; }
+    .popup .cuisine { color: #666; font-size: 0.85rem; }
+    .popup address { font-style: normal; font-size: 0.85rem; margin-top: 6px; color: #444; }
+    @media (max-width: 700px) {
+      body { flex-direction: column; }
+      #sidebar { width: 100%; height: auto; max-height: 40vh; }
+      #map { height: 60vh; }
+    }
+  </style>
+</head>
+<body>
+  <div id="sidebar">
+    <h1>Conroe Restaurant Map</h1>
+    <p class="subtitle">Highly rated places (Google & Yelp > 4.5)</p>
+
+    <div class="filter-group">
+      <label>Min Google Rating: <span class="value" id="gRatingVal">4.5</span></label>
+      <input type="range" id="gRating" min="4.0" max="5.0" step="0.1" value="4.5" />
+    </div>
+
+    <div class="filter-group">
+      <label>Min Yelp Rating: <span class="value" id="yRatingVal">4.5</span></label>
+      <input type="range" id="yRating" min="4.0" max="5.0" step="0.1" value="4.5" />
+    </div>
+
+    <div class="filter-group">
+      <label>Min Google Reviews: <span class="value" id="gReviewsVal">25</span></label>
+      <input type="range" id="gReviews" min="0" max="500" step="5" value="25" />
+    </div>
+
+    <div class="filter-group">
+      <label>Min Yelp Reviews: <span class="value" id="yReviewsVal">25</span></label>
+      <input type="range" id="yReviews" min="0" max="300" step="5" value="25" />
+    </div>
+
+    <div id="count">Showing <strong id="visibleCount">0</strong> restaurants</div>
+  </div>
+
+  <div id="map"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const map = L.map('map').setView([30.31, -95.46], 12);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+    }).addTo(map);
+
+    let restaurants = [];
+    let markers = [];
+
+    async function loadData() {
+      const res = await fetch('restaurants.json');
+      restaurants = await res.json();
+      applyFilters();
+    }
+
+    function applyFilters() {
+      const minG = parseFloat(document.getElementById('gRating').value);
+      const minY = parseFloat(document.getElementById('yRating').value);
+      const minGR = parseInt(document.getElementById('gReviews').value);
+      const minYR = parseInt(document.getElementById('yReviews').value);
+
+      // clear existing markers
+      markers.forEach(m => map.removeLayer(m));
+      markers = [];
+
+      const filtered = restaurants.filter(r =>
+        r.googleRating >= minG &&
+        r.yelpRating >= minY &&
+        r.googleReviews >= minGR &&
+        r.yelpReviews >= minYR
+      );
+
+      filtered.forEach(r => {
+        const marker = L.marker([r.lat, r.lng]).addTo(map);
+        marker.bindPopup(`
+          <div class="popup">
+            <h3>${r.name}</h3>
+            <div class="cuisine">${r.cuisine}</div>
+            <div class="ratings">
+              <span><span class="star">★</span> Google ${r.googleRating} (${r.googleReviews})</span>
+              <span><span class="star">★</span> Yelp ${r.yelpRating} (${r.yelpReviews})</span>
+            </div>
+            <address>${r.address}</address>
+          </div>
+        `);
+        markers.push(marker);
+      });
+
+      document.getElementById('visibleCount').textContent = filtered.length;
+    }
+
+    // wire up sliders
+    ['gRating', 'yRating', 'gReviews', 'yReviews'].forEach(id => {
+      const el = document.getElementById(id);
+      const valEl = document.getElementById(id + 'Val');
+      el.addEventListener('input', () => {
+        valEl.textContent = el.value;
+        applyFilters();
+      });
+    });
+
+    loadData();
+  </script>
+</body>
+</html>
